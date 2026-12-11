@@ -76,6 +76,7 @@ void App::start()
     auto* menu = new QMenu;
     // Delay tray-started captures so the closing menu isn't in the frozen image.
     menu->addAction(tr("Capture region or window"), this, [this] { QTimer::singleShot(200, this, &App::captureSelection); });
+    menu->addAction(tr("Capture focused window"), this, &App::captureWindow);
     menu->addSeparator();
     menu->addAction(tr("Settings…"), this, &App::openSettings);
     menu->addAction(tr("Quit"), qApp, &QCoreApplication::quit);
