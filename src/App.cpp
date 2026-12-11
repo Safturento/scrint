@@ -1,0 +1,203 @@
+#include "App.h"
+
+#include "core/AppName.h"
+#include "core/CapturePipeline.h"
+#include "core/ScreenImage.h"
+#include "platform/Platform.h"
+#include "ui/Icons.h"
+#include "ui/Notifier.h"
+#include "ui/SelectionOverlay.h"
+#include "ui/SettingsDialog.h"
+
+#include <QApplication>
+#include <QGuiApplication>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QMenu>
+#include <QScreen>
+#include <QSettings>
+#include <QSystemTrayIcon>
+#include <qhotkey.h>
+#include <QLoggingCategory>
+
+Q_LOGGING_CATEGORY(lcApp, "scrint.app")
+
+namespace {
+QString serverName() { return QStringLiteral("scrint-") + qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER")); }
+
+}
+
+App::App(QObject* parent)
+    : QObject(parent)
+{
+    QSettings q(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Scrint"), QStringLiteral("Scrint"));
+    m_settings = Settings::load(q);
+}
+
+App::~App() = default;
+
+bool App::claimSingleInstance()
+{
+    QLocalSocket probe;
+    probe.connectToServer(serverName());
+    if (probe.waitForConnected(300)) {
+        probe.write("settings\n");
+        probe.waitForBytesWritten(300);
+        probe.disconnectFromServer();
+        return false;
+    }
+    QLocalServer::removeServer(serverName());
+    m_server = new QLocalServer(this);
+    m_server->listen(serverName());
+    connect(m_server, &QLocalServer::newConnection, this, [this] {
+        while (QLocalSocket* s = m_server->nextPendingConnection()) {
+            connect(s, &QLocalSocket::readyRead, this, [this, s] {
+                if (s->readAll().contains("settings"))
+                    openSettings();
+                s->deleteLater();
+            });
+        }
+    });
+    return true;
+}
+
+void App::start()
+{
+    m_tray = new QSystemTrayIcon(Icons::make(Icons::App, QColor(64, 156, 255)), this);
+    m_tray->setToolTip(QStringLiteral("Scrint"));
+    auto* menu = new QMenu;
+    menu->addAction(tr("Capture region or window"), this, &App::captureSelection);
+    menu->addAction(tr("Capture focused window"), this, &App::captureWindow);
+    menu->addSeparator();
+    menu->addAction(tr("Settings…"), this, &App::openSettings);
+    menu->addAction(tr("Quit"), qApp, &QCoreApplication::quit);
+    m_tray->setContextMenu(menu);
+    connect(m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
+        if (r == QSystemTrayIcon::Trigger || r == QSystemTrayIcon::DoubleClick)
+            captureSelection();
+    });
+    m_tray->show();
+
+    m_notifier = new Notifier(m_tray, this);
+    m_selectionKey = new QHotkey(this);
+    m_windowKey = new QHotkey(this);
+    connect(m_selectionKey, &QHotkey::activated, this, &App::captureSelection);
+    connect(m_windowKey, &QHotkey::activated, this, &App::captureWindow);
+    applyHotkeys();
+    if (m_settings.startWithOs)
+        setStartWithOs(true); // keep the login entry pointing at this executable
+}
+
+void App::applyHotkeys()
+{
+    QStringList failed;
+    const auto bind = [&](QHotkey* key, const QKeySequence& seq) {
+        key->setRegistered(false);
+        if (seq.isEmpty())
+            return;
+        if (!key->setShortcut(seq, true))
+            failed << seq.toString(QKeySequence::NativeText);
+    };
+    bind(m_selectionKey, m_settings.selectionHotkey);
+    bind(m_windowKey, m_settings.windowHotkey);
+    if (!failed.isEmpty()) {
+        const QString msg = tr("Couldn't register %1. It may be used by another app. Change it in Settings.")
+                                .arg(failed.join(tr(" and ")));
+        qWarning("%s", qPrintable(msg));
+        m_notifier->failure(msg, m_settings);
+    }
+}
+
+QList<ScreenGrab> App::grabAllScreens() const
+{
+    QList<ScreenGrab> grabs;
+    for (QScreen* s : QGuiApplication::screens()) {
+        const QPixmap pm = s->grabWindow(0);
+        ScreenGrab g;
+        g.logicalGeometry = s->geometry();
+        g.image = pm.toImage();
+        // Use the size we actually got, in case the platform scaled the grab.
+        g.dpr = g.logicalGeometry.width() > 0 ? qreal(g.image.width()) / g.logicalGeometry.width() : s->devicePixelRatio();
+        if (!g.image.isNull())
+            grabs << g;
+    }
+    return grabs;
+}
+
+void App::captureSelection()
+{
+    if (m_session)
+        return; // already selecting
+    const QDateTime now = QDateTime::currentDateTime();
+    // Grab and list windows before anything of ours appears on screen.
+    QList<ScreenGrab> grabs = grabAllScreens();
+    QList<WindowInfo> windows = visibleWindows();
+    if (grabs.isEmpty()) {
+        m_notifier->failure(tr("Couldn't read the screen."), m_settings);
+        return;
+    }
+    m_session = new SelectionSession(std::move(grabs), std::move(windows), m_settings, now, this);
+    connect(m_session, &SelectionSession::confirmed, this,
+            [this](const QImage& image, const CaptureInfo& info, const CaptureOptions& opts) {
+                m_notifier->report(runCapture(image, info, opts, m_settings, CaptureSinks::real()), m_settings);
+                m_session->deleteLater();
+            });
+    connect(m_session, &SelectionSession::cancelled, this, [this] { m_session->deleteLater(); });
+    m_session->start();
+}
+
+void App::captureWindow()
+{
+    if (m_session)
+        return;
+    const QDateTime now = QDateTime::currentDateTime();
+    const auto window = focusedWindow();
+    qCDebug(lcApp) << "window hotkey: focused" << (window ? window->title : QStringLiteral("<none>"))
+                   << (window ? window->logicalBounds : QRect());
+    if (!window) {
+        m_notifier->failure(tr("No focused window to capture."), m_settings);
+        return;
+    }
+    const QImage image = cropLogical(grabAllScreens(), window->logicalBounds);
+    const CaptureInfo info{simpleAppName(window->app, m_settings.aliases), window->title, now};
+    const CaptureOptions opts{m_settings.clipboardDefault, m_settings.fileDefault, m_settings.detailedDefault};
+    const CaptureResult result = runCapture(image, info, opts, m_settings, CaptureSinks::real());
+    qCDebug(lcApp) << "window capture:" << result.ok() << result.filePath << result.error;
+    m_notifier->report(result, m_settings);
+}
+
+void App::openSettings()
+{
+    if (m_dialog) {
+        m_dialog->raise();
+        m_dialog->activateWindow();
+        return;
+    }
+    // Hotkeys are released while editing, so pressing them records instead of capturing.
+    m_selectionKey->setRegistered(false);
+    m_windowKey->setRegistered(false);
+    m_dialog = new SettingsDialog(m_settings);
+    m_dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(m_dialog, &SettingsDialog::testSound, this,
+            [this](bool success, const Settings& s) { m_notifier->playSound(success, s); });
+    connect(m_dialog, &QDialog::finished, this, [this](int code) {
+        if (code == QDialog::Accepted && m_dialog)
+            applySettings(m_dialog->result());
+        else
+            applyHotkeys();
+    });
+    m_dialog->show();
+    m_dialog->raise();
+    m_dialog->activateWindow();
+}
+
+void App::applySettings(const Settings& s)
+{
+    const bool startChanged = s.startWithOs != m_settings.startWithOs;
+    m_settings = s;
+    QSettings q(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Scrint"), QStringLiteral("Scrint"));
+    m_settings.save(q);
+    applyHotkeys();
+    if (startChanged && !setStartWithOs(s.startWithOs))
+        m_notifier->failure(tr("Couldn't change the start-at-sign-in setting."), m_settings);
+}

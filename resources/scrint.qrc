@@ -1,1 +1,6 @@
-<RCC><qresource prefix="/"></qresource></RCC>
+<RCC>
+  <qresource prefix="/sounds">
+    <file alias="success.wav">sounds/success.wav</file>
+    <file alias="failure.wav">sounds/failure.wav</file>
+  </qresource>
+</RCC>

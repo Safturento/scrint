@@ -61,10 +61,12 @@ add_executable(scrint WIN32 MACOSX_BUNDLE
     src/ui/SelectionToolbar.cpp
     src/ui/SettingsDialog.cpp
     src/ui/Notifier.cpp
+    src/ui/Icons.cpp
     resources/scrint.qrc
 )
 target_link_libraries(scrint PRIVATE scrint_core scrint_platform
     Qt6::Widgets Qt6::Network Qt6::Multimedia QHotkey::QHotkey)
+target_compile_definitions(scrint PRIVATE SCRINT_VERSION="${PROJECT_VERSION}")
 set_target_properties(scrint PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME Scrint
     MACOSX_BUNDLE_GUI_IDENTIFIER io.github.safturento.scrint)
