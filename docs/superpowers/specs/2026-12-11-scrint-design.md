@@ -69,6 +69,7 @@ Web-UI toolkits (Electron, Tauri) were ruled out by the native-settings requirem
 - Clipboard and file both on by default (matches current Greenshot setup); toolbar has toggles for each.
 - Settings menu with native OS look.
 - Qt 6 / C++.
+- Quick window capture shows what's on screen: a crop of the screen at the window's bounds, overlapping windows included (not an OS window-only capture).
 - Repo: github.com/Safturento/scrint.
 
 ## Proposed by Claude (correct me)
@@ -82,7 +83,7 @@ Web-UI toolkits (Electron, Tauri) were ruled out by the native-settings requirem
   - A user-editable alias table in settings (e.g. `firefox.exe -> Firefox`, or merge `Code` into `VS Code`).
 - **Selection mode freezes the screen:** on hotkey, grab every monitor, then show a fullscreen overlay per monitor drawing the frozen image dimmed outside the selection. The final image is cropped from the frozen grab, so what you see is exactly what you get and the toolbar never appears in the shot.
 - **Window snapping during selection:** at hotkey time, record the list of visible top-level windows with bounds and z-order (from the OS, not from the frozen image), and hit-test the click against it. Hovering highlights the window that a click would select.
-- **Window capture** uses the window's bounds cropped from a screen grab (not a separate window-only grab API), for consistency; Windows bounds come from DWM extended frame bounds so the invisible resize border isn't included.
+- **Window bounds:** on Windows, come from DWM extended frame bounds so the invisible resize border isn't included.
 - **Image format:** PNG by default; JPG with quality setting as an option.
 - **Pattern syntax:** keep Greenshot-style `${capturetime:<Qt date format>}` so their existing pattern ports over with `${title}` changed to `${app}`.
 - **Settings storage:** QSettings (registry on Windows by default is fine, or an INI next to the user config dir; prefer INI for easy backup).
