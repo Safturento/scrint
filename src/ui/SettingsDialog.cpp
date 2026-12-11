@@ -90,6 +90,7 @@ QWidget* SettingsDialog::outputPage()
     form->addRow(tr("Detailed pattern:"), m_detailedPattern);
     form->addRow(QString(), m_detailedPreview);
     auto* help = new QLabel(tr("Variables: <b>${app}</b> simple app name, <b>${title}</b> full window title, "
+                               "<b>${shorttitle}</b> window title without the app name, "
                                "<b>${capturetime:yyyy-MM-dd HH_mm_ss}</b> capture time. Use / or \\ for folders."));
     help->setWordWrap(true);
     form->addRow(QString(), help);

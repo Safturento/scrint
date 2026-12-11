@@ -21,11 +21,12 @@ Set the folder and patterns in **Settings** (tray menu, or run `scrint --setting
 | --- | --- |
 | `${app}` | Simple app name, e.g. `Firefox` |
 | `${title}` | Full window title |
+| `${shorttitle}` | Window title without the app's name, e.g. `Instagram • Messages` instead of `Instagram • Messages — Firefox Developer Edition` |
 | `${capturetime:yyyy-MM-dd HH_mm_ss}` | Capture time ([Qt date format](https://doc.qt.io/qt-6/qdatetime.html#toString)); Greenshot's `d"..."` form also works |
 
 Use `/` or `\` for folders. Default pattern: `${app}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}`.
 The detailed pattern (toolbar folder button) defaults to
-`${app}/${title}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}`.
+`${app}/${shorttitle}/${capturetime:yyyy-MM-dd HH_mm_ss}-${shorttitle}`.
 
 Blank names become `Unknown`, characters the OS doesn't allow become `_`, long names are
 shortened, and an existing file gets ` (2)`, ` (3)`, …

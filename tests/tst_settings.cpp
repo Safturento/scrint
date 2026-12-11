@@ -13,7 +13,7 @@ private slots:
         const Settings d = Settings::defaults();
         QVERIFY(d.outputDir.endsWith("Screenshots"));
         QCOMPARE(d.pattern, QStringLiteral("${app}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}"));
-        QCOMPARE(d.detailedPattern, QStringLiteral("${app}/${title}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}"));
+        QCOMPARE(d.detailedPattern, QStringLiteral("${app}/${shorttitle}/${capturetime:yyyy-MM-dd HH_mm_ss}-${shorttitle}"));
         QCOMPARE(d.format, QStringLiteral("png"));
         QCOMPARE(d.jpgQuality, 90);
         QVERIFY(d.clipboardDefault && d.fileDefault && !d.detailedDefault);
@@ -129,6 +129,14 @@ private slots:
     {
         QSettings q(ini("empty.ini"), QSettings::IniFormat);
         QCOMPARE(Settings::load(q), Settings::defaults());
+    }
+    void oldDetailedDefaultIsMigrated()
+    {
+        QSettings q(ini("old.ini"), QSettings::IniFormat);
+        q.setValue("output/detailedPattern", "${app}/${title}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}");
+        QCOMPARE(Settings::load(q).detailedPattern, Settings::defaults().detailedPattern);
+        q.setValue("output/detailedPattern", "${app}/${title}/custom");
+        QCOMPARE(Settings::load(q).detailedPattern, QStringLiteral("${app}/${title}/custom")); // custom stays
     }
     void badFormatFallsBack()
     {

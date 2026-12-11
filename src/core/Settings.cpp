@@ -12,7 +12,7 @@ Settings Settings::defaults()
         pictures = QDir::homePath();
     s.outputDir = QDir(pictures).filePath(QStringLiteral("Screenshots"));
     s.pattern = QStringLiteral("${app}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}");
-    s.detailedPattern = QStringLiteral("${app}/${title}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}");
+    s.detailedPattern = QStringLiteral("${app}/${shorttitle}/${capturetime:yyyy-MM-dd HH_mm_ss}-${shorttitle}");
     s.format = QStringLiteral("png");
     s.jpgQuality = 90;
     s.clipboardDefault = true;
@@ -36,6 +36,9 @@ Settings Settings::load(QSettings& q)
     s.outputDir = q.value("output/dir", d.outputDir).toString();
     s.pattern = q.value("output/pattern", d.pattern).toString();
     s.detailedPattern = q.value("output/detailedPattern", d.detailedPattern).toString();
+    // 0.2.x default repeated the app name inside the nested folder; move it to the new default.
+    if (s.detailedPattern == QLatin1String("${app}/${title}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}"))
+        s.detailedPattern = d.detailedPattern;
     s.format = q.value("output/format", d.format).toString().toLower();
     if (s.format != QLatin1String("png") && s.format != QLatin1String("jpg"))
         s.format = d.format;

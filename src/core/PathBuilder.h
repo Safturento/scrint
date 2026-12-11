@@ -11,6 +11,12 @@ struct CaptureInfo {
 
 enum class OsRules { Windows, Posix };
 
+// The window title without the app's own name, e.g. "Instagram • Messages — Firefox
+// Developer Edition" -> "Instagram • Messages". Drops leading/trailing segments (split on
+// " — ", " – ", " - ", " | ") that contain the app name. Returns the full title if that
+// would leave nothing.
+QString shortTitle(const QString& title, const QString& app);
+
 // Rules for the OS this build runs on.
 OsRules hostRules();
 
