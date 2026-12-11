@@ -54,12 +54,17 @@ public:
 signals:
     void confirmed(const QImage& image, const CaptureInfo& info, const CaptureOptions& opts);
     void cancelled();
+    void ruleChanged(const AppRule& rule); // saved from the toolbar's gear menu
 
 private:
     void onModelChanged();
     void placeToolbar();
     void refreshPreview();
     CaptureInfo currentInfo() const;
+    Settings effective() const { return m_settings.effectiveFor(currentInfo().app); }
+    void resetToggles();
+    void fillRuleMenu();
+    void changeRule(const std::function<void(AppRule&)>& change);
     void finish();
 
     QList<ScreenGrab> m_grabs;
@@ -70,4 +75,6 @@ private:
     QList<QPointer<SelectionOverlay>> m_overlays;
     QPointer<SelectionToolbar> m_toolbar;
     bool m_done = false;
+    bool m_userToggled = false; // toolbar toggles are one-off; don't overwrite the user's picks
+    QString m_lastApp;
 };

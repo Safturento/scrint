@@ -8,6 +8,7 @@
 #include "ui/Notifier.h"
 #include "ui/SelectionOverlay.h"
 #include "ui/SettingsDialog.h"
+#include "Updater.h"
 
 #include <QApplication>
 #include <QGuiApplication>
@@ -40,6 +41,9 @@ App::App(QObject* parent)
 {
     QSettings q(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Scrint"), QStringLiteral("Scrint"));
     m_settings = Settings::load(q);
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    m_settings.startWithOs = startWithOsEnabled(); // the installer may have set it
+#endif
 }
 
 App::~App() = default;
@@ -72,12 +76,16 @@ bool App::claimSingleInstance()
 void App::start()
 {
     m_tray = new QSystemTrayIcon(Icons::make(Icons::App, QColor(64, 156, 255)), this);
-    m_tray->setToolTip(QStringLiteral("Scrint"));
+    m_tray->setToolTip(QStringLiteral("Scrint %1").arg(QCoreApplication::applicationVersion()));
     auto* menu = new QMenu;
     // Delay tray-started captures so the closing menu isn't in the frozen image.
     menu->addAction(tr("Capture region or window"), this, [this] { QTimer::singleShot(200, this, &App::captureSelection); });
     menu->addAction(tr("Capture focused window"), this, &App::captureWindow);
     menu->addSeparator();
+    m_updater = new Updater(this);
+    m_updateAction = menu->addAction(QString(), m_updater, &Updater::installAvailable);
+    m_updateAction->setVisible(false);
+    menu->addAction(tr("Check for updates"), this, [this] { m_updater->checkNow(true); });
     menu->addAction(tr("Settings…"), this, &App::openSettings);
     menu->addAction(tr("Quit"), qApp, &QCoreApplication::quit);
     m_tray->setContextMenu(menu);
@@ -88,6 +96,41 @@ void App::start()
     m_tray->show();
 
     m_notifier = new Notifier(m_tray, this);
+
+    connect(m_updater, &Updater::updateAvailable, this, [this](const ReleaseInfo& r) {
+        m_updateAction->setText(m_updater->canInstallInPlace() ? tr("Install update %1").arg(r.version)
+                                                               : tr("Download update %1").arg(r.version));
+        m_updateAction->setVisible(true);
+        m_lastMessageWasUpdate = true;
+        m_tray->showMessage(tr("Scrint %1 is available").arg(r.version),
+                            m_updater->canInstallInPlace() ? tr("Click here or use the tray menu to install it.")
+                                                           : tr("Click here to open the download page."),
+                            QSystemTrayIcon::Information, 8000);
+    });
+    connect(m_updater, &Updater::upToDate, this, [this] {
+        m_lastMessageWasUpdate = false;
+        m_tray->showMessage(tr("Scrint is up to date"), tr("You have version %1.").arg(QCoreApplication::applicationVersion()),
+                            QSystemTrayIcon::Information, 3000);
+    });
+    connect(m_updater, &Updater::failed, this, [this](const QString& msg, bool userAsked) {
+        qWarning("%s", qPrintable(msg));
+        if (userAsked) {
+            m_lastMessageWasUpdate = false;
+            m_tray->showMessage(tr("Update failed"), msg, QSystemTrayIcon::Warning, 6000);
+        }
+    });
+    connect(m_updater, &Updater::installing, this, [this](const QString& v) {
+        m_lastMessageWasUpdate = false;
+        m_tray->showMessage(tr("Updating Scrint"), tr("Downloading version %1. Scrint will restart by itself.").arg(v),
+                            QSystemTrayIcon::Information, 4000);
+    });
+    // Clicking a capture notification must never start an update.
+    connect(m_notifier, &Notifier::messageShown, this, [this] { m_lastMessageWasUpdate = false; });
+    connect(m_tray, &QSystemTrayIcon::messageClicked, this, [this] {
+        if (m_lastMessageWasUpdate)
+            m_updater->installAvailable();
+    });
+    m_updater->setAutomatic(m_settings.checkForUpdates);
     m_selectionKey = new QHotkey(this);
     m_windowKey = new QHotkey(this);
     connect(m_selectionKey, &QHotkey::activated, this, &App::captureSelection);
@@ -162,10 +205,19 @@ void App::captureSelection()
     m_session = new SelectionSession(std::move(grabs), std::move(windows), m_settings, now, this);
     connect(m_session, &SelectionSession::confirmed, this,
             [this](const QImage& image, const CaptureInfo& info, const CaptureOptions& opts) {
-                m_notifier->report(runCapture(image, info, opts, m_settings, CaptureSinks::real()), m_settings);
+                const Settings e = m_settings.effectiveFor(info.app);
+                m_notifier->report(runCapture(image, info, opts, e, CaptureSinks::real()), e);
                 m_session->deleteLater();
             });
     connect(m_session, &SelectionSession::cancelled, this, [this] { m_session->deleteLater(); });
+    connect(m_session, &SelectionSession::ruleChanged, this, [this](const AppRule& rule) {
+        // Only the rule changed: save it without touching hotkeys or login items.
+        m_settings.setRule(rule);
+        QSettings q(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Scrint"), QStringLiteral("Scrint"));
+        m_settings.save(q);
+        if (m_dialog)
+            m_dialog->setRule(rule); // keep an open Settings window from overwriting it
+    });
     m_session->start();
 }
 
@@ -183,10 +235,11 @@ void App::captureWindow()
     }
     const QImage image = cropForHost(grabAllScreens(), window->logicalBounds);
     const CaptureInfo info{simpleAppName(window->app, m_settings.aliases), window->title, now};
-    const CaptureOptions opts{m_settings.clipboardDefault, m_settings.fileDefault, m_settings.detailedDefault};
-    const CaptureResult result = runCapture(image, info, opts, m_settings, CaptureSinks::real());
+    const Settings e = m_settings.effectiveFor(info.app);
+    const CaptureOptions opts{e.clipboardDefault, e.fileDefault, e.detailedDefault};
+    const CaptureResult result = runCapture(image, info, opts, e, CaptureSinks::real());
     qCDebug(lcApp) << "window capture:" << result.ok() << result.filePath << result.error;
-    m_notifier->report(result, m_settings);
+    m_notifier->report(result, e);
 }
 
 void App::openSettings()
@@ -221,6 +274,7 @@ void App::applySettings(const Settings& s)
     QSettings q(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Scrint"), QStringLiteral("Scrint"));
     m_settings.save(q);
     applyHotkeys();
+    m_updater->setAutomatic(s.checkForUpdates);
     if (startChanged && !setStartWithOs(s.startWithOs))
         m_notifier->failure(tr("Couldn't change the start-at-sign-in setting."), m_settings);
 }

@@ -3,7 +3,11 @@
 
 #include "core/AppName.h"
 
+#include <QAction>
 #include <QCursor>
+#include <QDir>
+#include <QFileDialog>
+#include <QMenu>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -251,7 +255,72 @@ CaptureInfo SelectionSession::currentInfo() const
 void SelectionSession::refreshPreview()
 {
     if (m_toolbar)
-        m_toolbar->setPathPreview(previewPath(currentInfo(), m_toolbar->detailed(), m_settings));
+        m_toolbar->setPathPreview(previewPath(currentInfo(), m_toolbar->detailed(), effective()));
+}
+
+void SelectionSession::resetToggles()
+{
+    if (!m_toolbar)
+        return;
+    const Settings e = effective();
+    m_toolbar->setToggles(e.clipboardDefault, e.fileDefault, e.detailedDefault);
+    m_userToggled = false;
+}
+
+void SelectionSession::changeRule(const std::function<void(AppRule&)>& change)
+{
+    const QString app = Settings::ruleKey(currentInfo().app);
+    AppRule rule = m_settings.ruleFor(app).value_or(AppRule{});
+    rule.app = app;
+    change(rule);
+    m_settings.setRule(rule);
+    emit ruleChanged(rule);
+    if (!m_userToggled) // keep one-off choices the user already made for this shot
+        resetToggles();
+    placeToolbar(); // re-anchors the toolbar after it changed size, and refreshes the preview
+}
+
+void SelectionSession::fillRuleMenu()
+{
+    QMenu* menu = m_toolbar->ruleMenu();
+    menu->clear();
+    const QString app = Settings::ruleKey(currentInfo().app);
+    const Settings e = effective();
+    const auto rule = m_settings.ruleFor(app);
+
+    menu->addSection(tr("Defaults for %1").arg(app));
+    const auto toggle = [&](const QString& text, bool value, std::optional<bool> AppRule::*field) {
+        QAction* a = menu->addAction(text);
+        a->setCheckable(true);
+        a->setChecked(value);
+        connect(a, &QAction::toggled, this, [this, field](bool on) {
+            changeRule([field, on](AppRule& r) { r.*field = on; });
+        });
+    };
+    toggle(tr("Copy to clipboard"), e.clipboardDefault, &AppRule::clipboard);
+    toggle(tr("Save to file"), e.fileDefault, &AppRule::file);
+    toggle(tr("Use the detailed folder"), e.detailedDefault, &AppRule::detailed);
+    menu->addSeparator();
+
+    const QString folder = QDir::toNativeSeparators(e.outputDir);
+    QAction* choose = menu->addAction(tr("Save %1 screenshots to…").arg(app));
+    choose->setToolTip(folder);
+    connect(choose, &QAction::triggered, this, [this, folder, app] {
+        QWidget* parent = m_toolbar ? m_toolbar->window() : nullptr;
+        const QString dir = QFileDialog::getExistingDirectory(parent, tr("Folder for %1").arg(app), folder);
+        if (!dir.isEmpty())
+            changeRule([dir](AppRule& r) { r.outputDir = QDir::fromNativeSeparators(dir); });
+    });
+    if (rule && !rule->outputDir.isEmpty()) {
+        QAction* reset = menu->addAction(
+            tr("Use the default folder (%1)").arg(QDir::toNativeSeparators(m_settings.outputDir)));
+        connect(reset, &QAction::triggered, this, [this] { changeRule([](AppRule& r) { r.outputDir.clear(); }); });
+    }
+    if (rule) {
+        menu->addSeparator();
+        QAction* remove = menu->addAction(tr("Forget all defaults for %1").arg(app));
+        connect(remove, &QAction::triggered, this, [this] { changeRule([](AppRule& r) { r = AppRule{r.app, {}, {}, {}, {}, {}}; }); });
+    }
 }
 
 void SelectionSession::placeToolbar()
@@ -278,12 +347,24 @@ void SelectionSession::placeToolbar()
         return;
     if (!m_toolbar) {
         m_toolbar = new SelectionToolbar(host);
-        m_toolbar->setToggles(m_settings.clipboardDefault, m_settings.fileDefault, m_settings.detailedDefault);
-        connect(m_toolbar, &SelectionToolbar::togglesChanged, this, &SelectionSession::refreshPreview);
+        resetToggles();
+        m_lastApp = currentInfo().app;
+        connect(m_toolbar, &SelectionToolbar::togglesChanged, this, [this] {
+            m_userToggled = true;
+            refreshPreview();
+        });
+        connect(m_toolbar->ruleMenu(), &QMenu::aboutToShow, this, &SelectionSession::fillRuleMenu);
         connect(m_toolbar, &SelectionToolbar::confirmRequested, this, &SelectionSession::confirm);
         connect(m_toolbar, &SelectionToolbar::cancelRequested, this, &SelectionSession::cancel);
     } else if (m_toolbar->parentWidget() != host) {
         m_toolbar->setParent(host);
+    }
+    // A different app's window: start from that app's defaults unless the user already picked.
+    const QString app = currentInfo().app;
+    if (app != m_lastApp) {
+        m_lastApp = app;
+        if (!m_userToggled)
+            resetToggles();
     }
     refreshPreview();
     m_toolbar->adjustSize();
@@ -316,7 +397,8 @@ void SelectionSession::confirm()
 {
     if (m_done || !m_model.hasSelection())
         return;
-    CaptureOptions opts{m_settings.clipboardDefault, m_settings.fileDefault, m_settings.detailedDefault};
+    const Settings e = effective();
+    CaptureOptions opts{e.clipboardDefault, e.fileDefault, e.detailedDefault};
     if (m_toolbar)
         opts = CaptureOptions{m_toolbar->clipboard(), m_toolbar->file(), m_toolbar->detailed()};
     if (!opts.toClipboard && !opts.toFile)

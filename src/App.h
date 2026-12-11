@@ -5,6 +5,8 @@
 #include <QPointer>
 
 class Notifier;
+class QAction;
+class Updater;
 class QHotkey;
 class QLocalServer;
 class QSystemTrayIcon;
@@ -40,4 +42,7 @@ private:
     QLocalServer* m_server = nullptr;
     QPointer<SelectionSession> m_session;
     QPointer<SettingsDialog> m_dialog;
+    Updater* m_updater = nullptr;
+    QAction* m_updateAction = nullptr;
+    bool m_lastMessageWasUpdate = false;
 };

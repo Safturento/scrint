@@ -104,3 +104,5 @@ bool setStartWithOs(bool enable)
                 "</dict></plist>\n").arg(exe).toUtf8());
     return true;
 }
+
+bool startWithOsEnabled() { return QFile::exists(launchAgentPath()); }

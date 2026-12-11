@@ -1,0 +1,93 @@
+name: release
+
+# Push a tag like v0.2.0 to build a GitHub Release with the Windows installer and
+# plain macOS / Linux builds. The version in the app comes from the tag.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from tag
+        shell: bash
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.*'
+          modules: 'qtmultimedia'
+          cache: true
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libx11-dev libxcb1-dev libx11-xcb-dev libgl1-mesa-dev
+
+      - name: MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build and test
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSCRINT_VERSION="$VERSION"
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item build/scrint.exe dist/
+          windeployqt --release --no-translations --no-opengl-sw dist/scrint.exe
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $default = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (-not (Test-Path $default)) { choco install innosetup -y --no-progress | Out-Null }
+            $iscc = $default
+          } else { $iscc = $iscc.Source }
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\dist" "/DOutputDir=$PWD\out" installer\scrint.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          macdeployqt build/scrint.app
+          mkdir out && ditto -c -k --keepParent build/scrint.app "out/Scrint-$VERSION-macOS.zip"
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: mkdir out && tar -czf "out/Scrint-$VERSION-linux-x64.tar.gz" -C build scrint
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ runner.os }}
+          path: out
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" \
+            --title "Scrint ${GITHUB_REF_NAME#v}" --generate-notes

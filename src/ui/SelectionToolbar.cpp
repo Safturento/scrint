@@ -3,6 +3,7 @@
 
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QPainter>
 #include <QToolButton>
 
@@ -39,6 +40,11 @@ SelectionToolbar::SelectionToolbar(QWidget* parent)
     m_path = new QLabel(this);
     m_path->setMinimumWidth(120);
     m_path->setMaximumWidth(420);
+    m_gear = button(this, Icons::Gear, tr("Defaults for this app"), false);
+    m_menu = new QMenu(m_gear);
+    m_gear->setMenu(m_menu);
+    m_gear->setPopupMode(QToolButton::InstantPopup);
+    m_gear->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0; }"));
     m_confirm = button(this, Icons::Confirm, tr("Capture (Enter)"), false);
     m_cancel = button(this, Icons::Cancel, tr("Cancel (Esc)"), false);
 
@@ -49,6 +55,7 @@ SelectionToolbar::SelectionToolbar(QWidget* parent)
     layout->addWidget(m_file);
     layout->addWidget(m_detailed);
     layout->addWidget(m_path, 1);
+    layout->addWidget(m_gear);
     layout->addSpacing(4);
     layout->addWidget(m_confirm);
     layout->addWidget(m_cancel);

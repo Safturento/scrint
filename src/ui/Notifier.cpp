@@ -39,6 +39,7 @@ void Notifier::report(const CaptureResult& r, const Settings& s)
                 parts << tr("Saved to %1").arg(QDir::toNativeSeparators(r.filePath));
             m_tray->showMessage(tr("Screenshot captured"), parts.join(QLatin1Char('\n')),
                                 QSystemTrayIcon::Information, 3000);
+            emit messageShown();
         }
         return;
     }
@@ -52,6 +53,8 @@ void Notifier::failure(const QString& message, const Settings& s)
 {
     if (s.soundFailure)
         playSound(false, s);
-    if (s.notifyFailure && m_tray)
+    if (s.notifyFailure && m_tray) {
         m_tray->showMessage(tr("Screenshot failed"), message, QSystemTrayIcon::Warning, 6000);
+        emit messageShown();
+    }
 }
