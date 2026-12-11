@@ -45,6 +45,7 @@ SettingsDialog::SettingsDialog(const Settings& settings, QWidget* parent)
     tabs->addTab(outputPage(), tr("Output"));
     tabs->addTab(capturePage(), tr("Capture"));
     tabs->addTab(notifyPage(), tr("Notifications"));
+    tabs->addTab(rulesPage(), tr("Per-app defaults"));
     tabs->addTab(namesPage(), tr("App names"));
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::RestoreDefaults);
@@ -230,6 +231,90 @@ QWidget* SettingsDialog::namesPage()
     return page;
 }
 
+namespace {
+enum RuleColumn { ColApp, ColClipboard, ColFile, ColDetailed, ColFolder, ColPattern, ColCount };
+
+QComboBox* triCombo(std::optional<bool> v)
+{
+    auto* c = new QComboBox;
+    c->addItem(QObject::tr("Default"));
+    c->addItem(QObject::tr("On"));
+    c->addItem(QObject::tr("Off"));
+    c->setCurrentIndex(!v ? 0 : (*v ? 1 : 2));
+    return c;
+}
+
+std::optional<bool> triValue(QWidget* w)
+{
+    const int i = static_cast<QComboBox*>(w)->currentIndex();
+    if (i == 1)
+        return true;
+    if (i == 2)
+        return false;
+    return std::nullopt;
+}
+}
+
+QWidget* SettingsDialog::rulesPage()
+{
+    auto* page = new QWidget;
+    auto* v = new QVBoxLayout(page);
+    auto* help = new QLabel(tr("Override the defaults for specific apps, by the name ${app} gives them "
+                               "(e.g. <i>Firefox</i>). Leave a cell on Default or empty to use the global setting. "
+                               "You can also set these from the gear button while selecting."));
+    help->setWordWrap(true);
+    v->addWidget(help);
+    m_rules = new QTableWidget(0, ColCount);
+    m_rules->setHorizontalHeaderLabels({tr("App"), tr("Clipboard"), tr("File"), tr("Detailed"), tr("Folder"), tr("Pattern")});
+    m_rules->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_rules->horizontalHeader()->setSectionResizeMode(ColFolder, QHeaderView::Stretch);
+    m_rules->horizontalHeader()->setSectionResizeMode(ColPattern, QHeaderView::Stretch);
+    m_rules->verticalHeader()->hide();
+    v->addWidget(m_rules, 1);
+    auto* row = new QHBoxLayout;
+    auto* add = new QPushButton(tr("Add"));
+    auto* folder = new QPushButton(tr("Choose folder…"));
+    auto* remove = new QPushButton(tr("Remove"));
+    row->addWidget(add);
+    row->addWidget(folder);
+    row->addWidget(remove);
+    row->addStretch();
+    v->addLayout(row);
+    connect(add, &QPushButton::clicked, this, [this] {
+        addRuleRow(AppRule{});
+        m_rules->editItem(m_rules->item(m_rules->rowCount() - 1, ColApp));
+    });
+    connect(folder, &QPushButton::clicked, this, [this] {
+        const int r = m_rules->currentRow();
+        if (r < 0)
+            return;
+        const QString d = QFileDialog::getExistingDirectory(this, tr("Folder"), m_rules->item(r, ColFolder)->text());
+        if (!d.isEmpty())
+            m_rules->item(r, ColFolder)->setText(QDir::toNativeSeparators(d));
+    });
+    connect(remove, &QPushButton::clicked, this, [this] {
+        if (m_rules->currentRow() >= 0)
+            m_rules->removeRow(m_rules->currentRow());
+    });
+    return page;
+}
+
+void SettingsDialog::addRuleRow(const AppRule& rule)
+{
+    const int r = m_rules->rowCount();
+    m_rules->insertRow(r);
+    m_rules->setItem(r, ColApp, new QTableWidgetItem(rule.app));
+    m_rules->setCellWidget(r, ColClipboard, triCombo(rule.clipboard));
+    m_rules->setCellWidget(r, ColFile, triCombo(rule.file));
+    m_rules->setCellWidget(r, ColDetailed, triCombo(rule.detailed));
+    auto* folder = new QTableWidgetItem(QDir::toNativeSeparators(rule.outputDir));
+    folder->setToolTip(tr("Empty = the global folder"));
+    m_rules->setItem(r, ColFolder, folder);
+    auto* pattern = new QTableWidgetItem(rule.pattern);
+    pattern->setToolTip(tr("Empty = the global pattern"));
+    m_rules->setItem(r, ColPattern, pattern);
+}
+
 void SettingsDialog::load(const Settings& s)
 {
     m_dir->setText(QDir::toNativeSeparators(s.outputDir));
@@ -257,6 +342,9 @@ void SettingsDialog::load(const Settings& s)
         m_aliases->setItem(r, 1, new QTableWidgetItem(it.value()));
     }
     m_startWithOs->setChecked(s.startWithOs);
+    m_rules->setRowCount(0);
+    for (const AppRule& r : s.appRules)
+        addRuleRow(r);
     m_checkForUpdates->setChecked(s.checkForUpdates);
     updatePreviews();
 }
@@ -287,6 +375,17 @@ Settings SettingsDialog::result() const
             s.aliases.insert(from->text().trimmed(), to->text().trimmed());
     }
     s.startWithOs = m_startWithOs->isChecked();
+    for (int r = 0; r < m_rules->rowCount(); ++r) {
+        AppRule rule;
+        rule.app = m_rules->item(r, ColApp) ? m_rules->item(r, ColApp)->text().trimmed() : QString();
+        rule.clipboard = triValue(m_rules->cellWidget(r, ColClipboard));
+        rule.file = triValue(m_rules->cellWidget(r, ColFile));
+        rule.detailed = triValue(m_rules->cellWidget(r, ColDetailed));
+        rule.outputDir = m_rules->item(r, ColFolder) ? QDir::fromNativeSeparators(m_rules->item(r, ColFolder)->text().trimmed()) : QString();
+        rule.pattern = m_rules->item(r, ColPattern) ? m_rules->item(r, ColPattern)->text().trimmed() : QString();
+        if (!rule.app.isEmpty())
+            s.setRule(rule);
+    }
     s.checkForUpdates = m_checkForUpdates->isChecked();
     return s;
 }
