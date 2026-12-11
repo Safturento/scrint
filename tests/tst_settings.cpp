@@ -99,6 +99,17 @@ private slots:
         QCOMPARE(e.pattern, s.pattern);
         QCOMPARE(s.effectiveFor("Notepad").outputDir, s.outputDir);
     }
+    void blankAppUsesUnknownRule()
+    {
+        Settings s = Settings::defaults();
+        AppRule r;
+        r.app = "";
+        r.file = false;
+        s.setRule(r);
+        QCOMPARE(s.appRules.first().app, QStringLiteral("Unknown"));
+        QVERIFY(!s.effectiveFor("").fileDefault);
+        QVERIFY(!s.effectiveFor("Unknown").fileDefault);
+    }
     void setRuleReplacesAndRemoves()
     {
         Settings s = Settings::defaults();

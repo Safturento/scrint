@@ -211,9 +211,12 @@ void App::captureSelection()
             });
     connect(m_session, &SelectionSession::cancelled, this, [this] { m_session->deleteLater(); });
     connect(m_session, &SelectionSession::ruleChanged, this, [this](const AppRule& rule) {
-        Settings s = m_settings;
-        s.setRule(rule);
-        applySettings(s);
+        // Only the rule changed: save it without touching hotkeys or login items.
+        m_settings.setRule(rule);
+        QSettings q(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Scrint"), QStringLiteral("Scrint"));
+        m_settings.save(q);
+        if (m_dialog)
+            m_dialog->setRule(rule); // keep an open Settings window from overwriting it
     });
     m_session->start();
 }

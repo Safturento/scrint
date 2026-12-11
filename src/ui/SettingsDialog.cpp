@@ -315,6 +315,18 @@ void SettingsDialog::addRuleRow(const AppRule& rule)
     m_rules->setItem(r, ColPattern, pattern);
 }
 
+void SettingsDialog::setRule(const AppRule& rule)
+{
+    for (int r = 0; r < m_rules->rowCount(); ++r) {
+        if (m_rules->item(r, ColApp) && m_rules->item(r, ColApp)->text().compare(rule.app, Qt::CaseInsensitive) == 0) {
+            m_rules->removeRow(r);
+            break;
+        }
+    }
+    if (!rule.isEmpty())
+        addRuleRow(rule);
+}
+
 void SettingsDialog::load(const Settings& s)
 {
     m_dir->setText(QDir::toNativeSeparators(s.outputDir));

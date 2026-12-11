@@ -269,13 +269,14 @@ void SelectionSession::resetToggles()
 
 void SelectionSession::changeRule(const std::function<void(AppRule&)>& change)
 {
-    const QString app = currentInfo().app.isEmpty() ? QStringLiteral("Unknown") : currentInfo().app;
+    const QString app = Settings::ruleKey(currentInfo().app);
     AppRule rule = m_settings.ruleFor(app).value_or(AppRule{});
     rule.app = app;
     change(rule);
     m_settings.setRule(rule);
     emit ruleChanged(rule);
-    resetToggles();
+    if (!m_userToggled) // keep one-off choices the user already made for this shot
+        resetToggles();
     placeToolbar(); // re-anchors the toolbar after it changed size, and refreshes the preview
 }
 
@@ -283,7 +284,7 @@ void SelectionSession::fillRuleMenu()
 {
     QMenu* menu = m_toolbar->ruleMenu();
     menu->clear();
-    const QString app = currentInfo().app.isEmpty() ? QStringLiteral("Unknown") : currentInfo().app;
+    const QString app = Settings::ruleKey(currentInfo().app);
     const Settings e = effective();
     const auto rule = m_settings.ruleFor(app);
 
@@ -304,14 +305,15 @@ void SelectionSession::fillRuleMenu()
     const QString folder = QDir::toNativeSeparators(e.outputDir);
     QAction* choose = menu->addAction(tr("Save %1 screenshots to…").arg(app));
     choose->setToolTip(folder);
-    connect(choose, &QAction::triggered, this, [this, folder] {
+    connect(choose, &QAction::triggered, this, [this, folder, app] {
         QWidget* parent = m_toolbar ? m_toolbar->window() : nullptr;
-        const QString dir = QFileDialog::getExistingDirectory(parent, tr("Folder for %1").arg(currentInfo().app), folder);
+        const QString dir = QFileDialog::getExistingDirectory(parent, tr("Folder for %1").arg(app), folder);
         if (!dir.isEmpty())
             changeRule([dir](AppRule& r) { r.outputDir = QDir::fromNativeSeparators(dir); });
     });
     if (rule && !rule->outputDir.isEmpty()) {
-        QAction* reset = menu->addAction(tr("Use the default folder (now %1)").arg(folder));
+        QAction* reset = menu->addAction(
+            tr("Use the default folder (%1)").arg(QDir::toNativeSeparators(m_settings.outputDir)));
         connect(reset, &QAction::triggered, this, [this] { changeRule([](AppRule& r) { r.outputDir.clear(); }); });
     }
     if (rule) {

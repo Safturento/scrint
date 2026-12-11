@@ -150,19 +150,28 @@ bool Settings::operator==(const Settings& o) const
         && aliases == o.aliases && startWithOs == o.startWithOs && checkForUpdates == o.checkForUpdates && appRules == o.appRules;
 }
 
+QString Settings::ruleKey(const QString& app)
+{
+    const QString t = app.trimmed();
+    return t.isEmpty() ? QStringLiteral("Unknown") : t;
+}
+
 std::optional<AppRule> Settings::ruleFor(const QString& app) const
 {
+    const QString key = ruleKey(app);
     for (const AppRule& r : appRules) {
-        if (r.app.compare(app.trimmed(), Qt::CaseInsensitive) == 0)
+        if (r.app.compare(key, Qt::CaseInsensitive) == 0)
             return r;
     }
     return std::nullopt;
 }
 
-void Settings::setRule(const AppRule& rule)
+void Settings::setRule(const AppRule& input)
 {
+    AppRule rule = input;
+    rule.app = ruleKey(rule.app);
     for (int i = 0; i < appRules.size(); ++i) {
-        if (appRules[i].app.compare(rule.app.trimmed(), Qt::CaseInsensitive) == 0) {
+        if (appRules[i].app.compare(rule.app, Qt::CaseInsensitive) == 0) {
             if (rule.isEmpty())
                 appRules.removeAt(i);
             else
@@ -170,7 +179,7 @@ void Settings::setRule(const AppRule& rule)
             return;
         }
     }
-    if (!rule.isEmpty() && !rule.app.trimmed().isEmpty())
+    if (!rule.isEmpty())
         appRules << rule;
 }
 

@@ -16,6 +16,7 @@ class SettingsDialog : public QDialog {
 public:
     explicit SettingsDialog(const Settings& settings, QWidget* parent = nullptr);
     Settings result() const;
+    void setRule(const AppRule& rule); // update or add one row in the Per-app tab
 
 signals:
     void testSound(bool success, const Settings& settings);

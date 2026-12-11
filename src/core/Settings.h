@@ -52,6 +52,9 @@ struct Settings {
     bool checkForUpdates = true;
     QList<AppRule> appRules;
 
+    // The name rules are stored under: the app name, or "Unknown" when there is none
+    // (matching what ${app} expands to).
+    static QString ruleKey(const QString& app);
     // The rule for an app, if any (case-insensitive).
     std::optional<AppRule> ruleFor(const QString& app) const;
     // Replaces (or adds) the rule for rule.app; an empty rule removes it.
