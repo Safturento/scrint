@@ -31,6 +31,10 @@ int compareVersions(const QString& a, const QString& b)
         if (xi != yi)
             return xi < yi ? -1 : 1;
     }
+    // Same numbers: a pre-release ("1.0.0-rc1") is older than the release ("1.0.0").
+    const bool preA = a.contains(QLatin1Char('-')), preB = b.contains(QLatin1Char('-'));
+    if (preA != preB)
+        return preA ? -1 : 1;
     return 0;
 }
 

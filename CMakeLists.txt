@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
 set(SCRINT_VERSION "0.1.0" CACHE STRING "Version, set from the git tag by the release workflow")
-project(scrint VERSION ${SCRINT_VERSION} LANGUAGES CXX)
+# project() takes numbers only; a tag like v1.0.0-rc1 keeps its suffix in the app's version string.
+string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" SCRINT_VERSION_NUMERIC "${SCRINT_VERSION}")
+project(scrint VERSION ${SCRINT_VERSION_NUMERIC} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -69,7 +71,7 @@ add_executable(scrint WIN32 MACOSX_BUNDLE
 )
 target_link_libraries(scrint PRIVATE scrint_core scrint_platform
     Qt6::Widgets Qt6::Network Qt6::Multimedia QHotkey::QHotkey)
-target_compile_definitions(scrint PRIVATE SCRINT_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(scrint PRIVATE SCRINT_VERSION="${SCRINT_VERSION}")
 set_target_properties(scrint PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME Scrint
     MACOSX_BUNDLE_GUI_IDENTIFIER io.github.safturento.scrint)

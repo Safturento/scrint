@@ -124,6 +124,8 @@ void App::start()
         m_tray->showMessage(tr("Updating Scrint"), tr("Downloading version %1. Scrint will restart by itself.").arg(v),
                             QSystemTrayIcon::Information, 4000);
     });
+    // Clicking a capture notification must never start an update.
+    connect(m_notifier, &Notifier::messageShown, this, [this] { m_lastMessageWasUpdate = false; });
     connect(m_tray, &QSystemTrayIcon::messageClicked, this, [this] {
         if (m_lastMessageWasUpdate)
             m_updater->installAvailable();
