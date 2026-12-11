@@ -50,6 +50,19 @@ private slots:
         QSettings q(ini("rt.ini"), QSettings::IniFormat);
         QCOMPARE(Settings::load(q), s);
     }
+    void clearedHotkeyStaysCleared()
+    {
+        Settings s = Settings::defaults();
+        s.windowHotkey = QKeySequence();
+        {
+            QSettings q(ini("cleared.ini"), QSettings::IniFormat);
+            s.save(q);
+        }
+        QSettings q(ini("cleared.ini"), QSettings::IniFormat);
+        const Settings loaded = Settings::load(q);
+        QVERIFY(loaded.windowHotkey.isEmpty());
+        QCOMPARE(loaded.selectionHotkey, QKeySequence(Qt::Key_Print));
+    }
     void missingKeysUseDefaults()
     {
         QSettings q(ini("empty.ini"), QSettings::IniFormat);

@@ -128,8 +128,23 @@ QWidget* SettingsDialog::capturePage()
     auto* kf = new QFormLayout(keys);
     m_selectionKey = new QKeySequenceEdit;
     m_windowKey = new QKeySequenceEdit;
-    kf->addRow(tr("Select a region or window:"), m_selectionKey);
-    kf->addRow(tr("Capture the focused window:"), m_windowKey);
+    const auto keyRow = [](QKeySequenceEdit* edit) {
+        auto* row = new QWidget;
+        auto* l = new QHBoxLayout(row);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->addWidget(edit, 1);
+        auto* clear = new QPushButton(QObject::tr("Clear"));
+        clear->setToolTip(QObject::tr("Turn this hotkey off"));
+        QObject::connect(clear, &QPushButton::clicked, edit, &QKeySequenceEdit::clear);
+        l->addWidget(clear);
+        return row;
+    };
+    kf->addRow(tr("Select a region or window:"), keyRow(m_selectionKey));
+    kf->addRow(tr("Capture the focused window:"), keyRow(m_windowKey));
+    auto* keyHelp = new QLabel(tr("Click a box and press the new keys. Clear a hotkey to turn it off; "
+                                  "both captures stay available from the tray menu."));
+    keyHelp->setWordWrap(true);
+    kf->addRow(keyHelp);
     v->addWidget(keys);
 
     auto* defs = new QGroupBox(tr("When a selection opens"));
