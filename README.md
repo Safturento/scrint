@@ -46,9 +46,10 @@ updates automatically"), or on demand from the tray menu. On Windows, "Install u
 downloads the new installer, checks it against GitHub's checksum, installs it silently and
 restarts Scrint. On macOS and Linux it opens the release page.
 
-**Making a release:** bump nothing in the code; push a tag such as `v0.2.0`. The `release`
-workflow builds and tests all three systems, then publishes the installer and the macOS and
-Linux builds as a GitHub Release. The version shown in the app comes from the tag.
+**Making a release:** change the number in the `VERSION` file on `main` (e.g. `0.2.1`). The
+`release` workflow builds and tests all three systems, then publishes the installer and the
+macOS and Linux builds as GitHub Release `v0.2.1`. It can also be started by hand from the
+Actions tab, and it skips versions that are already released.
 
 ## Building
 

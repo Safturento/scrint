@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
-set(SCRINT_VERSION "0.1.0" CACHE STRING "Version, set from the git tag by the release workflow")
+# The version lives in the VERSION file; changing it on main publishes a release.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" SCRINT_VERSION_FILE LIMIT_COUNT 1)
+set(SCRINT_VERSION "${SCRINT_VERSION_FILE}" CACHE STRING "App version (defaults to the VERSION file)")
 # project() takes numbers only; a tag like v1.0.0-rc1 keeps its suffix in the app's version string.
 string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" SCRINT_VERSION_NUMERIC "${SCRINT_VERSION}")
 project(scrint VERSION ${SCRINT_VERSION_NUMERIC} LANGUAGES CXX)

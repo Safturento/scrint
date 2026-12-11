@@ -1,16 +1,41 @@
 name: release
 
-# Push a tag like v0.2.0 to build a GitHub Release with the Windows installer and
-# plain macOS / Linux builds. The version in the app comes from the tag.
+# Changing the VERSION file on main publishes a GitHub Release (tag v<VERSION>) with the
+# Windows installer and plain macOS / Linux builds. Can also be run by hand from the
+# Actions tab. Does nothing if that version was already released.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      exists: ${{ steps.v.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(head -n1 VERSION | tr -d '[:space:]')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "v$VERSION is already released; nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check
+    if: needs.check.outputs.exists == 'false'
     strategy:
       fail-fast: true
       matrix:
@@ -19,9 +44,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Version from tag
+      - name: Version
         shell: bash
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        run: echo "VERSION=${{ needs.check.outputs.version }}" >> "$GITHUB_ENV"
 
       - uses: jurplel/install-qt-action@v4
         with:
@@ -78,7 +103,7 @@ jobs:
           path: out
 
   publish:
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -89,5 +114,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" \
-            --title "Scrint ${GITHUB_REF_NAME#v}" --generate-notes
+          VERSION="${{ needs.check.outputs.version }}"
+          gh release create "v$VERSION" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Scrint $VERSION" --generate-notes
