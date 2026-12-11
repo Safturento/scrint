@@ -45,7 +45,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-- **Windows:** install Qt 6.8 (MSVC) with the Qt Multimedia module, build from a
+- **Windows:** install Qt 6.8 or newer (MSVC) with the Qt Multimedia module, build from a
   "x64 Native Tools" prompt, then run `windeployqt build/scrint.exe`.
 - **macOS:** Qt from the online installer or Homebrew (`brew install qt`). On first capture
   macOS asks for Screen Recording permission.
