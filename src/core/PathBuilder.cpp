@@ -31,7 +31,7 @@ QString formatTime(const QDateTime& time, QString fmt)
 
 QString substitute(const QString& component, const CaptureInfo& info)
 {
-    static const QRegularExpression var(QStringLiteral("\\$\\{(app|title|capturetime)(?::([^}]*))?\\}"));
+    static const QRegularExpression var(QStringLiteral("\\$\\{(app|title|shorttitle|capturetime)(?::([^}]*))?\\}"));
     QString out;
     qsizetype last = 0;
     auto it = var.globalMatch(component);
@@ -43,6 +43,9 @@ QString substitute(const QString& component, const CaptureInfo& info)
             out += info.app.trimmed().isEmpty() ? kFallback : info.app;
         } else if (name == QLatin1String("title")) {
             out += info.title.trimmed().isEmpty() ? kFallback : info.title;
+        } else if (name == QLatin1String("shorttitle")) {
+            const QString t = shortTitle(info.title, info.app);
+            out += t.trimmed().isEmpty() ? kFallback : t;
         } else {
             const QString fmt = m.captured(2).isEmpty() ? QStringLiteral("yyyy-MM-dd HH_mm_ss") : m.captured(2);
             out += formatTime(info.time, fmt);
@@ -78,6 +81,38 @@ QStringList splitPattern(const QString& pattern)
 }
 
 } // namespace
+
+QString shortTitle(const QString& title, const QString& app)
+{
+    const QString a = app.trimmed();
+    if (a.isEmpty() || title.trimmed().isEmpty())
+        return title.trimmed();
+    static const QRegularExpression sep(QStringLiteral("\\s+[\u2014\u2013|-]\\s+"));
+    QStringList parts;
+    QList<QString> seps;
+    qsizetype last = 0;
+    auto it = sep.globalMatch(title);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        parts << title.mid(last, m.capturedStart() - last);
+        seps << m.captured(0);
+        last = m.capturedEnd();
+    }
+    parts << title.mid(last);
+    const auto isApp = [&a](const QString& s) { return s.contains(a, Qt::CaseInsensitive); };
+    int first = 0, end = int(parts.size());
+    while (end - first > 1 && isApp(parts[end - 1]))
+        --end;
+    while (end - first > 1 && isApp(parts[first]))
+        ++first;
+    QString out;
+    for (int i = first; i < end; ++i) {
+        out += parts[i];
+        if (i + 1 < end)
+            out += seps[i];
+    }
+    return out.trimmed();
+}
 
 OsRules hostRules()
 {

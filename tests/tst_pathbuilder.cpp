@@ -72,6 +72,28 @@ private slots:
     {
         QCOMPARE(expandPattern("${foo}", info("a", "b"), W), QStringLiteral("${foo}"));
     }
+    void shortTitleDropsAppSuffix()
+    {
+        QCOMPARE(shortTitle(QString::fromUtf8("Instagram • Messages — Firefox Developer Edition"), "Firefox Developer Edition"),
+                 QString::fromUtf8("Instagram • Messages"));
+        QCOMPARE(shortTitle("Example page - Mozilla Firefox", "Firefox"), QStringLiteral("Example page"));
+        QCOMPARE(shortTitle("Visual Studio Code - main.cpp - scrint", "Visual Studio Code"), QStringLiteral("main.cpp - scrint"));
+        QCOMPARE(shortTitle("README.md - gedit", "gedit"), QStringLiteral("README.md"));
+    }
+    void shortTitleKeepsMiddleAndFallbacks()
+    {
+        QCOMPARE(shortTitle("a - Firefox - b", "Firefox"), QStringLiteral("a - Firefox - b"));
+        QCOMPARE(shortTitle("Firefox", "Firefox"), QStringLiteral("Firefox"));
+        QCOMPARE(shortTitle("Mozilla Firefox - Firefox", "Firefox"), QStringLiteral("Mozilla Firefox")); // keeps one segment
+        QCOMPARE(shortTitle("Notes", ""), QStringLiteral("Notes"));
+        QCOMPARE(shortTitle("well-known", "known"), QStringLiteral("well-known")); // hyphen without spaces isn't a separator
+    }
+    void shortTitleVariable()
+    {
+        QCOMPARE(expandPattern("${app}/${shorttitle}", info("Firefox", "Page - Mozilla Firefox"), W),
+                 QStringLiteral("Firefox/Page"));
+        QCOMPARE(expandPattern("${shorttitle}", info("Firefox", ""), W), QStringLiteral("Unknown"));
+    }
     void emptyPatternUsesTime()
     {
         QCOMPARE(expandPattern("", info("a", "b"), W), QStringLiteral("2026-12-11 09_30_00"));
