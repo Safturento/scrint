@@ -65,6 +65,66 @@ private slots:
         QVERIFY(loaded.windowHotkey.isEmpty());
         QCOMPARE(loaded.selectionHotkey, QKeySequence(Qt::Key_Print));
     }
+    void appRulesRoundTrip()
+    {
+        Settings s = Settings::defaults();
+        AppRule ff;
+        ff.app = "Firefox";
+        ff.file = false;
+        ff.outputDir = "D:/Web";
+        AppRule code;
+        code.app = "VS Code";
+        code.detailed = true;
+        code.pattern = "${app}/${title}";
+        s.appRules = {ff, code};
+        {
+            QSettings q(ini("rules.ini"), QSettings::IniFormat);
+            s.save(q);
+        }
+        QSettings q(ini("rules.ini"), QSettings::IniFormat);
+        QCOMPARE(Settings::load(q).appRules, s.appRules);
+    }
+    void effectiveForAppliesRule()
+    {
+        Settings s = Settings::defaults();
+        AppRule ff;
+        ff.app = "Firefox";
+        ff.clipboard = false;
+        ff.outputDir = "D:/Web";
+        s.setRule(ff);
+        const Settings e = s.effectiveFor("firefox");
+        QVERIFY(!e.clipboardDefault);
+        QVERIFY(e.fileDefault); // untouched
+        QCOMPARE(e.outputDir, QStringLiteral("D:/Web"));
+        QCOMPARE(e.pattern, s.pattern);
+        QCOMPARE(s.effectiveFor("Notepad").outputDir, s.outputDir);
+    }
+    void blankAppUsesUnknownRule()
+    {
+        Settings s = Settings::defaults();
+        AppRule r;
+        r.app = "";
+        r.file = false;
+        s.setRule(r);
+        QCOMPARE(s.appRules.first().app, QStringLiteral("Unknown"));
+        QVERIFY(!s.effectiveFor("").fileDefault);
+        QVERIFY(!s.effectiveFor("Unknown").fileDefault);
+    }
+    void setRuleReplacesAndRemoves()
+    {
+        Settings s = Settings::defaults();
+        AppRule r;
+        r.app = "Firefox";
+        r.file = false;
+        s.setRule(r);
+        r.app = "FIREFOX";
+        r.file = true;
+        s.setRule(r);
+        QCOMPARE(s.appRules.size(), 1);
+        QCOMPARE(s.appRules[0].file, std::optional<bool>(true));
+        s.setRule(AppRule{"firefox", {}, {}, {}, {}, {}});
+        QVERIFY(s.appRules.isEmpty());
+    }
     void missingKeysUseDefaults()
     {
         QSettings q(ini("empty.ini"), QSettings::IniFormat);

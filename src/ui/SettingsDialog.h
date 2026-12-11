@@ -16,6 +16,7 @@ class SettingsDialog : public QDialog {
 public:
     explicit SettingsDialog(const Settings& settings, QWidget* parent = nullptr);
     Settings result() const;
+    void setRule(const AppRule& rule); // update or add one row in the Per-app tab
 
 signals:
     void testSound(bool success, const Settings& settings);
@@ -27,6 +28,8 @@ private:
     QWidget* capturePage();
     QWidget* notifyPage();
     QWidget* namesPage();
+    QWidget* rulesPage();
+    void addRuleRow(const AppRule& rule);
 
     QLineEdit* m_dir;
     QLineEdit* m_pattern;
@@ -47,6 +50,7 @@ private:
     QLineEdit* m_successSound;
     QLineEdit* m_failureSound;
     QTableWidget* m_aliases;
+    QTableWidget* m_rules;
     QCheckBox* m_startWithOs;
     QCheckBox* m_checkForUpdates;
 };

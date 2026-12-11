@@ -2,6 +2,7 @@
 #include <QWidget>
 
 class QLabel;
+class QMenu;
 class QToolButton;
 
 // Icon bar shown beside a finished selection.
@@ -15,6 +16,7 @@ public:
     bool file() const;
     bool detailed() const;
     void setPathPreview(const QString& path);
+    QMenu* ruleMenu() const { return m_menu; } // filled by the session on aboutToShow
 
 signals:
     void togglesChanged();
@@ -32,5 +34,7 @@ private:
     QToolButton* m_confirm;
     QToolButton* m_cancel;
     QLabel* m_path;
+    QToolButton* m_gear;
+    QMenu* m_menu;
     QString m_fullPath;
 };

@@ -65,6 +65,28 @@ Settings Settings::load(QSettings& q)
     q.endArray();
     s.startWithOs = q.value("general/startWithOs", d.startWithOs).toBool();
     s.checkForUpdates = q.value("general/checkForUpdates", d.checkForUpdates).toBool();
+    const auto tri = [&q](const char* key) -> std::optional<bool> {
+        const QString v = q.value(key).toString();
+        if (v == QLatin1String("on"))
+            return true;
+        if (v == QLatin1String("off"))
+            return false;
+        return std::nullopt;
+    };
+    const int rules = q.beginReadArray("appRules");
+    for (int i = 0; i < rules; ++i) {
+        q.setArrayIndex(i);
+        AppRule r;
+        r.app = q.value("app").toString().trimmed();
+        r.clipboard = tri("clipboard");
+        r.file = tri("file");
+        r.detailed = tri("detailed");
+        r.outputDir = q.value("folder").toString();
+        r.pattern = q.value("pattern").toString();
+        if (!r.app.isEmpty() && !r.isEmpty())
+            s.appRules << r;
+    }
+    q.endArray();
     return s;
 }
 
@@ -97,6 +119,22 @@ void Settings::save(QSettings& q) const
     q.endArray();
     q.setValue("general/startWithOs", startWithOs);
     q.setValue("general/checkForUpdates", checkForUpdates);
+    const auto tri = [](const std::optional<bool>& v) {
+        return v ? QString::fromLatin1(*v ? "on" : "off") : QString();
+    };
+    q.remove("appRules");
+    q.beginWriteArray("appRules", int(appRules.size()));
+    for (int i = 0; i < appRules.size(); ++i) {
+        q.setArrayIndex(i);
+        const AppRule& r = appRules[i];
+        q.setValue("app", r.app);
+        q.setValue("clipboard", tri(r.clipboard));
+        q.setValue("file", tri(r.file));
+        q.setValue("detailed", tri(r.detailed));
+        q.setValue("folder", r.outputDir);
+        q.setValue("pattern", r.pattern);
+    }
+    q.endArray();
     q.sync();
 }
 
@@ -109,5 +147,57 @@ bool Settings::operator==(const Settings& o) const
         && notifySuccess == o.notifySuccess && notifyFailure == o.notifyFailure
         && soundSuccess == o.soundSuccess && soundFailure == o.soundFailure
         && successSoundPath == o.successSoundPath && failureSoundPath == o.failureSoundPath
-        && aliases == o.aliases && startWithOs == o.startWithOs && checkForUpdates == o.checkForUpdates;
+        && aliases == o.aliases && startWithOs == o.startWithOs && checkForUpdates == o.checkForUpdates && appRules == o.appRules;
+}
+
+QString Settings::ruleKey(const QString& app)
+{
+    const QString t = app.trimmed();
+    return t.isEmpty() ? QStringLiteral("Unknown") : t;
+}
+
+std::optional<AppRule> Settings::ruleFor(const QString& app) const
+{
+    const QString key = ruleKey(app);
+    for (const AppRule& r : appRules) {
+        if (r.app.compare(key, Qt::CaseInsensitive) == 0)
+            return r;
+    }
+    return std::nullopt;
+}
+
+void Settings::setRule(const AppRule& input)
+{
+    AppRule rule = input;
+    rule.app = ruleKey(rule.app);
+    for (int i = 0; i < appRules.size(); ++i) {
+        if (appRules[i].app.compare(rule.app, Qt::CaseInsensitive) == 0) {
+            if (rule.isEmpty())
+                appRules.removeAt(i);
+            else
+                appRules[i] = rule;
+            return;
+        }
+    }
+    if (!rule.isEmpty())
+        appRules << rule;
+}
+
+Settings Settings::effectiveFor(const QString& app) const
+{
+    Settings s = *this;
+    const auto rule = ruleFor(app);
+    if (!rule)
+        return s;
+    if (rule->clipboard)
+        s.clipboardDefault = *rule->clipboard;
+    if (rule->file)
+        s.fileDefault = *rule->file;
+    if (rule->detailed)
+        s.detailedDefault = *rule->detailed;
+    if (!rule->outputDir.isEmpty())
+        s.outputDir = rule->outputDir;
+    if (!rule->pattern.isEmpty())
+        s.pattern = rule->pattern;
+    return s;
 }

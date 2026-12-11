@@ -205,10 +205,19 @@ void App::captureSelection()
     m_session = new SelectionSession(std::move(grabs), std::move(windows), m_settings, now, this);
     connect(m_session, &SelectionSession::confirmed, this,
             [this](const QImage& image, const CaptureInfo& info, const CaptureOptions& opts) {
-                m_notifier->report(runCapture(image, info, opts, m_settings, CaptureSinks::real()), m_settings);
+                const Settings e = m_settings.effectiveFor(info.app);
+                m_notifier->report(runCapture(image, info, opts, e, CaptureSinks::real()), e);
                 m_session->deleteLater();
             });
     connect(m_session, &SelectionSession::cancelled, this, [this] { m_session->deleteLater(); });
+    connect(m_session, &SelectionSession::ruleChanged, this, [this](const AppRule& rule) {
+        // Only the rule changed: save it without touching hotkeys or login items.
+        m_settings.setRule(rule);
+        QSettings q(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Scrint"), QStringLiteral("Scrint"));
+        m_settings.save(q);
+        if (m_dialog)
+            m_dialog->setRule(rule); // keep an open Settings window from overwriting it
+    });
     m_session->start();
 }
 
@@ -226,10 +235,11 @@ void App::captureWindow()
     }
     const QImage image = cropForHost(grabAllScreens(), window->logicalBounds);
     const CaptureInfo info{simpleAppName(window->app, m_settings.aliases), window->title, now};
-    const CaptureOptions opts{m_settings.clipboardDefault, m_settings.fileDefault, m_settings.detailedDefault};
-    const CaptureResult result = runCapture(image, info, opts, m_settings, CaptureSinks::real());
+    const Settings e = m_settings.effectiveFor(info.app);
+    const CaptureOptions opts{e.clipboardDefault, e.fileDefault, e.detailedDefault};
+    const CaptureResult result = runCapture(image, info, opts, e, CaptureSinks::real());
     qCDebug(lcApp) << "window capture:" << result.ok() << result.filePath << result.error;
-    m_notifier->report(result, m_settings);
+    m_notifier->report(result, e);
 }
 
 void App::openSettings()

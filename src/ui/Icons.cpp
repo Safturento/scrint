@@ -4,6 +4,8 @@
 #include <QPainterPath>
 #include <QPixmap>
 
+#include <cmath>
+
 namespace {
 void draw(QPainter& p, Icons::Kind kind, const QColor& c)
 {
@@ -58,6 +60,16 @@ void draw(QPainter& p, Icons::Kind kind, const QColor& c)
         p.drawLine(QPointF(6, 6), QPointF(18, 18));
         p.drawLine(QPointF(18, 6), QPointF(6, 18));
         break;
+    case Icons::Gear: {
+        p.drawEllipse(QPointF(12, 12), 3.2, 3.2);
+        p.drawEllipse(QPointF(12, 12), 6.5, 6.5);
+        for (int i = 0; i < 8; ++i) {
+            const double a = i * 3.14159265 / 4;
+            p.drawLine(QPointF(12 + 6.5 * std::cos(a), 12 + 6.5 * std::sin(a)),
+                       QPointF(12 + 9.5 * std::cos(a), 12 + 9.5 * std::sin(a)));
+        }
+        break;
+    }
     case Icons::App:
         p.drawRect(QRectF(3, 3, 18, 18));
         p.setPen(QPen(c, 2.0, Qt::DashLine));
