@@ -26,10 +26,11 @@ protected:
     void mouseReleaseEvent(QMouseEvent*) override;
     void mouseDoubleClickEvent(QMouseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void closeEvent(QCloseEvent*) override;
 
 private:
     void updateCursor(QPoint global);
-    SelectionSession* m_session;
+    QPointer<SelectionSession> m_session;
     ScreenGrab m_grab;
     QImage m_image; // m_grab.image with its device pixel ratio set
 };
@@ -48,6 +49,7 @@ public:
 
     void confirm();
     void cancel();
+    bool isDone() const { return m_done; }
 
 signals:
     void confirmed(const QImage& image, const CaptureInfo& info, const CaptureOptions& opts);

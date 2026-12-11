@@ -147,6 +147,14 @@ bool isCandidate(HWND h)
     const LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
     if ((ex & WS_EX_TOOLWINDOW) && !(ex & WS_EX_APPWINDOW))
         return false;
+    if (ex & WS_EX_TRANSPARENT)
+        return false; // click-through overlays (GPU, recording, game overlays)
+    if (ex & WS_EX_LAYERED) {
+        BYTE alpha = 255;
+        DWORD flags = 0;
+        if (GetLayeredWindowAttributes(h, nullptr, &alpha, &flags) && (flags & LWA_ALPHA) && alpha == 0)
+            return false;
+    }
     DWORD pid = 0;
     GetWindowThreadProcessId(h, &pid);
     if (pid == GetCurrentProcessId())

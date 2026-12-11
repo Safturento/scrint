@@ -33,3 +33,51 @@ QImage cropLogical(const QList<ScreenGrab>& grabs, const QRect& logicalRect)
     p.end();
     return out;
 }
+
+QPoint logicalToNative(const QList<ScreenGrab>& grabs, QPoint p)
+{
+    const ScreenGrab* best = nullptr;
+    qint64 bestDist = -1;
+    for (const ScreenGrab& g : grabs) {
+        const QRect r = g.logicalGeometry;
+        const int dx = p.x() < r.left() ? r.left() - p.x() : (p.x() > r.right() + 1 ? p.x() - r.right() - 1 : 0);
+        const int dy = p.y() < r.top() ? r.top() - p.y() : (p.y() > r.bottom() + 1 ? p.y() - r.bottom() - 1 : 0);
+        const qint64 d = qint64(dx) * dx + qint64(dy) * dy;
+        if (bestDist < 0 || d < bestDist) {
+            bestDist = d;
+            best = &g;
+        }
+    }
+    if (!best)
+        return p;
+    const QPoint o = best->logicalGeometry.topLeft();
+    return o + QPoint(int(std::lround((p.x() - o.x()) * best->dpr)), int(std::lround((p.y() - o.y()) * best->dpr)));
+}
+
+QImage cropViaNative(const QList<ScreenGrab>& grabs, const QRect& logicalRect)
+{
+    const QRect r = logicalRect.normalized();
+    if (r.isEmpty())
+        return {};
+    QList<ScreenGrab> native;
+    for (const ScreenGrab& g : grabs)
+        native << ScreenGrab{QRect(g.logicalGeometry.topLeft(), g.image.size()), 1.0, g.image};
+    // Map each edge through the screen under the middle of that edge. A rectangle across
+    // monitors with different scales then takes its horizontal extent from the monitors at
+    // its left and right edges, and its vertical extent from one consistent monitor.
+    const int cx = r.left() + r.width() / 2;
+    const int cy = r.top() + r.height() / 2;
+    const QPoint a(logicalToNative(grabs, QPoint(r.left(), cy)).x(), logicalToNative(grabs, QPoint(cx, r.top())).y());
+    const QPoint b(logicalToNative(grabs, QPoint(r.right() + 1, cy)).x(),
+                   logicalToNative(grabs, QPoint(cx, r.bottom() + 1)).y());
+    return cropLogical(native, QRect(a, b - QPoint(1, 1)));
+}
+
+QImage cropForHost(const QList<ScreenGrab>& grabs, const QRect& logicalRect)
+{
+#ifdef Q_OS_MACOS
+    return cropLogical(grabs, logicalRect);
+#else
+    return cropViaNative(grabs, logicalRect);
+#endif
+}

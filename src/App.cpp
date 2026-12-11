@@ -17,8 +17,16 @@
 #include <QScreen>
 #include <QSettings>
 #include <QSystemTrayIcon>
+#include <QTimer>
 #include <qhotkey.h>
 #include <QLoggingCategory>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 Q_LOGGING_CATEGORY(lcApp, "scrint.app")
 
@@ -66,15 +74,15 @@ void App::start()
     m_tray = new QSystemTrayIcon(Icons::make(Icons::App, QColor(64, 156, 255)), this);
     m_tray->setToolTip(QStringLiteral("Scrint"));
     auto* menu = new QMenu;
-    menu->addAction(tr("Capture region or window"), this, &App::captureSelection);
-    menu->addAction(tr("Capture focused window"), this, &App::captureWindow);
+    // Delay tray-started captures so the closing menu isn't in the frozen image.
+    menu->addAction(tr("Capture region or window"), this, [this] { QTimer::singleShot(200, this, &App::captureSelection); });
     menu->addSeparator();
     menu->addAction(tr("Settings…"), this, &App::openSettings);
     menu->addAction(tr("Quit"), qApp, &QCoreApplication::quit);
     m_tray->setContextMenu(menu);
     connect(m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
-        if (r == QSystemTrayIcon::Trigger || r == QSystemTrayIcon::DoubleClick)
-            captureSelection();
+        if (r == QSystemTrayIcon::Trigger)
+            QTimer::singleShot(200, this, &App::captureSelection);
     });
     m_tray->show();
 
@@ -95,7 +103,21 @@ void App::applyHotkeys()
         key->setRegistered(false);
         if (seq.isEmpty())
             return;
-        if (!key->setShortcut(seq, true))
+        bool ok = false;
+#ifdef Q_OS_WIN
+        // QHotkey maps Qt::Key_Print to VK_PRINT, but the PrintScreen key sends VK_SNAPSHOT.
+        const QKeyCombination combo = seq[0];
+        if (combo.key() == Qt::Key_Print) {
+            quint32 mods = 0;
+            if (combo.keyboardModifiers() & Qt::AltModifier) mods |= MOD_ALT;
+            if (combo.keyboardModifiers() & Qt::ControlModifier) mods |= MOD_CONTROL;
+            if (combo.keyboardModifiers() & Qt::ShiftModifier) mods |= MOD_SHIFT;
+            if (combo.keyboardModifiers() & Qt::MetaModifier) mods |= MOD_WIN;
+            ok = key->setNativeShortcut(QHotkey::NativeShortcut(VK_SNAPSHOT, mods), true);
+        } else
+#endif
+            ok = key->setShortcut(seq, true);
+        if (!ok || !key->isRegistered())
             failed << seq.toString(QKeySequence::NativeText);
     };
     bind(m_selectionKey, m_settings.selectionHotkey);
@@ -158,7 +180,7 @@ void App::captureWindow()
         m_notifier->failure(tr("No focused window to capture."), m_settings);
         return;
     }
-    const QImage image = cropLogical(grabAllScreens(), window->logicalBounds);
+    const QImage image = cropForHost(grabAllScreens(), window->logicalBounds);
     const CaptureInfo info{simpleAppName(window->app, m_settings.aliases), window->title, now};
     const CaptureOptions opts{m_settings.clipboardDefault, m_settings.fileDefault, m_settings.detailedDefault};
     const CaptureResult result = runCapture(image, info, opts, m_settings, CaptureSinks::real());

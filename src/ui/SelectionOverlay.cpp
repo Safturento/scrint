@@ -170,6 +170,14 @@ void SelectionOverlay::keyPressEvent(QKeyEvent* e)
     }
 }
 
+void SelectionOverlay::closeEvent(QCloseEvent* e)
+{
+    // Closed by the user (e.g. Alt+F4) rather than by the session: treat as cancel.
+    if (m_session && !m_session->isDone())
+        m_session->cancel();
+    QWidget::closeEvent(e);
+}
+
 // ---------------- SelectionSession ----------------
 
 SelectionSession::SelectionSession(QList<ScreenGrab> grabs, QList<WindowInfo> windows, const Settings& settings,
@@ -313,7 +321,7 @@ void SelectionSession::confirm()
         opts = CaptureOptions{m_toolbar->clipboard(), m_toolbar->file(), m_toolbar->detailed()};
     if (!opts.toClipboard && !opts.toFile)
         return;
-    const QImage image = cropLogical(m_grabs, m_model.selection());
+    const QImage image = cropForHost(m_grabs, m_model.selection());
     const CaptureInfo info = currentInfo();
     finish();
     emit confirmed(image, info, opts);
