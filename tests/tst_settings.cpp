@@ -1,0 +1,67 @@
+#include <QtTest>
+#include <QSettings>
+#include <QTemporaryDir>
+#include "core/Settings.h"
+
+class TestSettings : public QObject {
+    Q_OBJECT
+    QTemporaryDir dir;
+    QString ini(const char* name) { return dir.filePath(QString::fromLatin1(name)); }
+private slots:
+    void defaultsMatchSpec()
+    {
+        const Settings d = Settings::defaults();
+        QVERIFY(d.outputDir.endsWith("Screenshots"));
+        QCOMPARE(d.pattern, QStringLiteral("${app}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}"));
+        QCOMPARE(d.detailedPattern, QStringLiteral("${app}/${title}/${capturetime:yyyy-MM-dd HH_mm_ss}-${title}"));
+        QCOMPARE(d.format, QStringLiteral("png"));
+        QCOMPARE(d.jpgQuality, 90);
+        QVERIFY(d.clipboardDefault && d.fileDefault && !d.detailedDefault);
+        QCOMPARE(d.selectionHotkey, QKeySequence(Qt::Key_Print));
+        QCOMPARE(d.windowHotkey, QKeySequence(Qt::ALT | Qt::Key_Print));
+        QVERIFY(!d.notifySuccess && d.notifyFailure && !d.soundSuccess && d.soundFailure);
+        QVERIFY(!d.startWithOs);
+    }
+    void roundTrip()
+    {
+        Settings s = Settings::defaults();
+        s.outputDir = "M:/Screenshots";
+        s.pattern = "${app}/${title}";
+        s.detailedPattern = "${app}/${title}/x";
+        s.format = "jpg";
+        s.jpgQuality = 75;
+        s.clipboardDefault = false;
+        s.fileDefault = false;
+        s.detailedDefault = true;
+        s.selectionHotkey = QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S);
+        s.windowHotkey = QKeySequence(Qt::CTRL | Qt::Key_Print);
+        s.notifySuccess = true;
+        s.notifyFailure = false;
+        s.soundSuccess = true;
+        s.soundFailure = false;
+        s.successSoundPath = "C:/a.wav";
+        s.failureSoundPath = "C:/b.wav";
+        s.aliases = {{"code.exe", "VS Code"}, {"Firefox Developer Edition", "Firefox"}};
+        s.startWithOs = true;
+        {
+            QSettings q(ini("rt.ini"), QSettings::IniFormat);
+            s.save(q);
+        }
+        QSettings q(ini("rt.ini"), QSettings::IniFormat);
+        QCOMPARE(Settings::load(q), s);
+    }
+    void missingKeysUseDefaults()
+    {
+        QSettings q(ini("empty.ini"), QSettings::IniFormat);
+        QCOMPARE(Settings::load(q), Settings::defaults());
+    }
+    void badFormatFallsBack()
+    {
+        QSettings q(ini("bad.ini"), QSettings::IniFormat);
+        q.setValue("output/format", "gif");
+        QCOMPARE(Settings::load(q).format, QStringLiteral("png"));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestSettings)
+#include "tst_settings.moc"
