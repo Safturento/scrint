@@ -28,6 +28,7 @@ struct Settings {
 
     QMap<QString, QString> aliases; // raw name -> simple name
     bool startWithOs = false;
+    bool checkForUpdates = true;
 
     static Settings defaults();
     static Settings load(QSettings& s); // missing keys fall back to defaults

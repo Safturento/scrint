@@ -109,6 +109,8 @@ QWidget* SettingsDialog::outputPage()
 
     m_startWithOs = new QCheckBox(tr("Start Scrint when I sign in"));
     form->addRow(QString(), m_startWithOs);
+    m_checkForUpdates = new QCheckBox(tr("Check for updates automatically"));
+    form->addRow(QString(), m_checkForUpdates);
 
     for (QLineEdit* e : {m_dir, m_pattern, m_detailedPattern})
         connect(e, &QLineEdit::textChanged, this, &SettingsDialog::updatePreviews);
@@ -255,6 +257,7 @@ void SettingsDialog::load(const Settings& s)
         m_aliases->setItem(r, 1, new QTableWidgetItem(it.value()));
     }
     m_startWithOs->setChecked(s.startWithOs);
+    m_checkForUpdates->setChecked(s.checkForUpdates);
     updatePreviews();
 }
 
@@ -284,6 +287,7 @@ Settings SettingsDialog::result() const
             s.aliases.insert(from->text().trimmed(), to->text().trimmed());
     }
     s.startWithOs = m_startWithOs->isChecked();
+    s.checkForUpdates = m_checkForUpdates->isChecked();
     return s;
 }
 

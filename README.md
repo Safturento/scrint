@@ -34,6 +34,22 @@ shortened, and an existing file gets ` (2)`, ` (3)`, …
 `WM_CLASS` on Linux. Rename any of them under **Settings → App names**. Linux apps running
 through WSL are named from their window title instead of "Remote Desktop".
 
+## Installing and updating
+
+Download `Scrint-Setup-<version>.exe` from the
+[latest release](https://github.com/Safturento/scrint/releases/latest) and run it. It installs
+for your user only (no admin prompt), adds a Start menu entry and can start Scrint when you
+sign in.
+
+Scrint checks for new releases at startup and once a day (Settings → Output → "Check for
+updates automatically"), or on demand from the tray menu. On Windows, "Install update"
+downloads the new installer, checks it against GitHub's checksum, installs it silently and
+restarts Scrint. On macOS and Linux it opens the release page.
+
+**Making a release:** bump nothing in the code; push a tag such as `v0.2.0`. The `release`
+workflow builds and tests all three systems, then publishes the installer and the macOS and
+Linux builds as a GitHub Release. The version shown in the app comes from the tag.
+
 ## Building
 
 Needs CMake ≥ 3.21, a C++17 compiler and Qt ≥ 6.4 with Multimedia. QHotkey is fetched

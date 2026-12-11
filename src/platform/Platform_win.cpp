@@ -207,3 +207,10 @@ bool setStartWithOs(bool enable)
     run.sync();
     return run.status() == QSettings::NoError;
 }
+
+bool startWithOsEnabled()
+{
+    QSettings run(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"),
+                  QSettings::NativeFormat);
+    return run.contains(QStringLiteral("Scrint"));
+}

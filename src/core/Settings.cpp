@@ -25,6 +25,7 @@ Settings Settings::defaults()
     s.soundSuccess = false;
     s.soundFailure = true;
     s.startWithOs = false;
+    s.checkForUpdates = true;
     return s;
 }
 
@@ -63,6 +64,7 @@ Settings Settings::load(QSettings& q)
     }
     q.endArray();
     s.startWithOs = q.value("general/startWithOs", d.startWithOs).toBool();
+    s.checkForUpdates = q.value("general/checkForUpdates", d.checkForUpdates).toBool();
     return s;
 }
 
@@ -94,6 +96,7 @@ void Settings::save(QSettings& q) const
     }
     q.endArray();
     q.setValue("general/startWithOs", startWithOs);
+    q.setValue("general/checkForUpdates", checkForUpdates);
     q.sync();
 }
 
@@ -106,5 +109,5 @@ bool Settings::operator==(const Settings& o) const
         && notifySuccess == o.notifySuccess && notifyFailure == o.notifyFailure
         && soundSuccess == o.soundSuccess && soundFailure == o.soundFailure
         && successSoundPath == o.successSoundPath && failureSoundPath == o.failureSoundPath
-        && aliases == o.aliases && startWithOs == o.startWithOs;
+        && aliases == o.aliases && startWithOs == o.startWithOs && checkForUpdates == o.checkForUpdates;
 }

@@ -48,4 +48,5 @@ private:
     QLineEdit* m_failureSound;
     QTableWidget* m_aliases;
     QCheckBox* m_startWithOs;
+    QCheckBox* m_checkForUpdates;
 };

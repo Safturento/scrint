@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
-project(scrint VERSION 0.1.0 LANGUAGES CXX)
+set(SCRINT_VERSION "0.1.0" CACHE STRING "Version, set from the git tag by the release workflow")
+project(scrint VERSION ${SCRINT_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +25,7 @@ add_library(scrint_core STATIC
     src/core/ScreenImage.cpp
     src/core/CapturePipeline.cpp
     src/core/SelectionModel.cpp
+    src/core/Release.cpp
 )
 target_include_directories(scrint_core PUBLIC src)
 target_link_libraries(scrint_core PUBLIC Qt6::Core Qt6::Gui)
@@ -62,6 +64,7 @@ add_executable(scrint WIN32 MACOSX_BUNDLE
     src/ui/SettingsDialog.cpp
     src/ui/Notifier.cpp
     src/ui/Icons.cpp
+    src/Updater.cpp
     resources/scrint.qrc
 )
 target_link_libraries(scrint PRIVATE scrint_core scrint_platform
@@ -87,4 +90,5 @@ if(BUILD_TESTING)
     scrint_add_test(pipeline)
     scrint_add_test(selection)
     scrint_add_test(platformmath)
+    scrint_add_test(release)
 endif()

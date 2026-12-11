@@ -205,3 +205,9 @@ bool setStartWithOs(bool enable)
                 .toUtf8());
     return true;
 }
+
+bool startWithOsEnabled()
+{
+    return QFile::exists(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                         + QStringLiteral("/autostart/scrint.desktop"));
+}

@@ -22,6 +22,9 @@ std::optional<WindowInfo> focusedWindow();
 // Adds or removes Scrint from the OS's login items. Returns false on failure.
 bool setStartWithOs(bool enable);
 
+// Whether Scrint is currently in the OS's login items (the installer can also add it).
+bool startWithOsEnabled();
+
 // Maps a rectangle in native pixels on one monitor to Qt logical coordinates.
 // monitorNative: that monitor's rectangle in native pixels; screenLogical: the matching
 // QScreen::geometry(); dpr: QScreen::devicePixelRatio().
