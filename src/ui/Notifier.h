@@ -16,6 +16,9 @@ public:
     void failure(const QString& message, const Settings& settings); // for errors outside a capture
     void playSound(bool success, const Settings& settings);
 
+signals:
+    void messageShown(); // any tray balloon from a capture
+
 private:
     QSystemTrayIcon* m_tray;
     QSoundEffect* m_success;

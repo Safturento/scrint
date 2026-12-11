@@ -10,6 +10,8 @@ private slots:
         QVERIFY(compareVersions("v1.0", "1.0.0") == 0);
         QVERIFY(compareVersions("1.0.1", "1.0") > 0);
         QVERIFY(compareVersions("2.0.0-beta", "1.9.9") > 0);
+        QVERIFY(compareVersions("1.0.0-rc1", "1.0.0") < 0);
+        QVERIFY(compareVersions("v1.0.0", "1.0.0-rc1") > 0);
     }
     void parsesInstaller()
     {
